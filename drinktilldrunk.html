@@ -1,0 +1,190 @@
+<Drinktilldrunk html>
+    <index class="html"></index>
+  <audio id="sTurn" src="turn.mp3" preload="auto"></audio>
+<audio id="sAction" src="action.mp3" preload="auto"></audio>
+<audio id="sError" src="error.mp3" preload="auto"></audio>
+
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <title>Drink till drunk</title>
+  <style>
+    body{
+      font-family:sans-serif;
+      background:linear-gradient(135deg,#0f1724,#1e3a8a,#7e22ce);
+      color:#fff;
+      padding:20px;
+      min-height:100vh;
+    }
+    h1{
+      text-align:center;
+      font-size:2rem;
+      margin-bottom:20px;
+      text-shadow:0 0 10px #9333ea;
+    }
+    .card{background:rgba(30,41,59,0.9);padding:16px;border-radius:12px;margin:10px auto;max-width:600px;box-shadow:0 0 15px rgba(0,0,0,0.4)}
+    input,button{padding:8px 12px;border-radius:8px;border:none;font-size:1rem}
+    input{flex:1;margin-right:6px}
+    button{cursor:pointer;transition:transform 0.2s,background 0.3s}
+    button:hover{transform:scale(1.05)}
+    #addBtn{background:#22c55e;color:#fff}
+    #startBtn{background:#3b82f6;color:#fff}
+    #clearBtn,#resetBtn{background:#ef4444;color:#fff}
+    #nextBtn{background:#f59e0b;color:#fff}
+    ul{list-style:none;padding:0;display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+    li{background:#334155;padding:4px 8px;border-radius:999px;transition:background 0.3s,color 0.3s}
+    li.active{background:#16a34a;color:#fff;font-weight:bold;box-shadow:0 0 10px #16a34a}
+    /* Animace */
+    @keyframes pop{0%{transform:scale(0.7);opacity:0;}100%{transform:scale(1);opacity:1;}}
+    @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+    .animate-player{animation:pop 0.5s ease;}
+    .animate-action{animation:fadeIn 0.8s ease;}
+  </style>
+</head>
+<body>
+  <h1>Drink till drunk🍻</h1>
+
+  <div class="card" id="setup">
+    <div style="display:flex">
+      <input id="playerName" placeholder="Jméno hráče" autocomplete="off" />
+      <button id="addBtn" type="button">Přidat</button>
+    </div>
+    <ul id="players"></ul>
+    <div style="margin-top:8px;display:flex;gap:6px">
+          <input id="actionInput" placeholder="Nový úkol" />
+  <button id="addActionBtn" type="button">Přidat úkol</button>
+      <button id="startBtn" disabled type="button">Spustit</button>
+      <button id="clearBtn" type="button">Vyčistit</button>
+    </div>
+  </div>
+
+  <div class="card" id="game" hidden>
+    <div id="current" style="font-weight:bold;font-size:1.4rem;margin-bottom:8px">—</div>
+    <div id="action" style="margin:10px 0;font-size:1.2rem">—</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button id="nextBtn" type="button">Další tah</button>
+      <button id="resetBtn" type="button">Restart</button>
+      <div style="margin-left:auto">Počet kol: <span id="round">0</span></div>
+</div>
+
+  </div>
+
+  <!-- Zvuky -->
+  <audio id="sTurn" src="turn.mp3" preload="auto"></audio>
+  <audio id="sAction" src="action.mp3" preload="auto"></audio>
+  <audio id="sError" src="error.mp3" preload="auto"></audio>
+
+  <script>
+    const actions=[
+      'Dej si panáka a zatleskej si',
+      '3x se napij drinku jiného hráče',
+      'Vyber jiného hráče, s kterým si dáš závod, kdo vyexuje rychleji pivo',
+      'Všichni kromě tebe pijí',
+      'Urči hráče, který 2 kola nehraje',
+      'Truth or dare s hráčem napravo',
+      'Nic — odpočívej (bez dopití)'
+  ];
+
+    let players=[],round=0,last=-1,stats={};
+
+    const $=id=>document.getElementById(id);
+    const playerNameEl=$('playerName');
+    const addBtn=$('addBtn');
+    const playersEl=$('players');
+    const startBtn=$('startBtn');
+    const clearBtn=$('clearBtn');
+    const gameEl=$('game');
+    const currentEl=$('current');
+    const actionEl=$('action');
+    const nextBtn=$('nextBtn');
+    const resetBtn=$('resetBtn');
+    const roundEl=$('round');
+
+    const actionInput = $('actionInput');
+const addActionBtn = $('addActionBtn');
+
+addActionBtn.onclick = () => {
+  const act = actionInput.value.trim();
+  if (!act) return;
+  actions.push(act);  // přidá do pole actions
+  actionInput.value = '';
+  actionInput.focus();
+};
+actionInput.onkeydown = e => { if(e.key==='Enter') addActionBtn.click(); };
+
+
+    function playSound(id){
+      const el=$(id);
+      if(el){el.currentTime=0;el.play();}
+    }
+
+    addBtn.onclick=()=>{
+      const n=playerNameEl.value.trim();
+      if(!n) return;
+      if(players.includes(n)){playerNameEl.value='';playerNameEl.focus();return;}
+      players.push(n);
+      stats[n]=stats[n]||0;
+      render();
+      playerNameEl.value='';playerNameEl.focus();
+    };
+    playerNameEl.onkeydown=e=>{if(e.key==='Enter')addBtn.click();};
+    clearBtn.onclick=()=>{players=[];stats={};render();};
+    startBtn.onclick=()=>{round=0;updateRound();gameEl.hidden=false;turn();};
+    nextBtn.onclick=()=>turn();
+    resetBtn.onclick=()=>{gameEl.hidden=true;round=0;updateRound();currentEl.textContent='—';actionEl.textContent='—';last=-1;render();};
+
+    function render(activePlayer=null){
+      playersEl.innerHTML='';
+      players.forEach((p,i)=>{
+        const li=document.createElement('li');
+        if(p===activePlayer) li.classList.add('active');
+        const txt=document.createTextNode(`${p} (${stats[p]||0}) `);
+        li.appendChild(txt);
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.textContent='✖';
+        btn.onclick=()=>{players.splice(i,1);delete stats[p];render();};
+        li.appendChild(btn);
+        playersEl.appendChild(li);
+      });
+      startBtn.disabled=players.length<2;
+    }
+
+    function updateRound(){roundEl.textContent=round;}
+    function pickPlayer(){if(players.length===0)return null;if(players.length===1){last=0;return players[0];}let idx;do{idx=Math.floor(Math.random()*players.length);}while(idx===last&&players.length>1);last=idx;return players[idx];}
+    function pickAction(){return actions[Math.floor(Math.random()*actions.length)];}
+
+    function turn(){
+      if(players.length<2){
+        playSound('sError');
+        alert('Pro spuštění hry potřebujete alespoň 2 hráče.');
+        return;
+      }
+      const player=pickPlayer();
+      const act=pickAction();
+
+      // reset animací
+      currentEl.classList.remove('animate-player');
+      actionEl.classList.remove('animate-action');
+      void currentEl.offsetWidth; void actionEl.offsetWidth;
+
+      currentEl.textContent=player;
+      actionEl.textContent=act;
+
+      stats[player]=(stats[player]||0)+1;
+      round++;updateRound();
+      render(player);
+
+      // animace
+      currentEl.classList.add('animate-player');
+      actionEl.classList.add('animate-action');
+
+      // zvuky
+      playSound('sTurn');
+      playSound('sAction');
+    }
+
+    render();
+  </script>
+</body>
+</html> 
